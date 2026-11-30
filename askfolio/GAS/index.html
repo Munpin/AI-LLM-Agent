@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AskFolio — AI 인터랙티브 포트폴리오</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="min-h-screen bg-white text-slate-900 antialiased">
+  <header class="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur">
+    <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+      <div class="flex items-center gap-2.5">
+        <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-xs font-bold text-white">AF</span>
+        <span class="text-lg font-bold tracking-tight">AskFolio</span>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <span id="conn-badge" class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
+          <span id="conn-dot" class="h-2 w-2 rounded-full bg-slate-400"></span>
+          <span id="conn-text">연결 확인 중...</span>
+        </span>
+        <button id="btn-connect" type="button" onclick="connectServer()" class="min-h-[40px] rounded-lg bg-indigo-600 px-3.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-40">연결하기</button>
+        <button id="btn-disconnect" type="button" onclick="disconnectServer()" disabled class="min-h-[40px] rounded-lg border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40">연결끊기</button>
+      </div>
+    </div>
+  </header>
+  <main class="mx-auto max-w-6xl px-4 py-10 space-y-12">
+    <section id="empty-state" class="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-10 text-center">
+      <p id="empty-message" class="text-sm text-slate-500">Python 서버(Cloud Run) 연결 상태를 확인하고 있습니다. 연결 완료 시 포트폴리오 데이터가 표시됩니다.</p>
+    </section>
+    <div id="portfolio-content" class="hidden space-y-12">
+      <section id="hero-section" class="space-y-4">
+        <h1 id="profile-name" class="text-3xl font-bold tracking-tight sm:text-4xl"></h1>
+        <p id="profile-headline" class="text-lg font-semibold text-indigo-600"></p>
+        <p id="profile-bio" class="max-w-2xl text-sm leading-relaxed text-slate-600"></p>
+        <div id="profile-skills" class="flex flex-wrap gap-2"></div>
+      </section>
+      <section class="border-t border-slate-200 pt-8 space-y-4">
+        <h2 class="text-xl font-bold">경력</h2>
+        <div id="exp-list" class="space-y-4"></div>
+      </section>
+      <section class="border-t border-slate-200 pt-8 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2 class="text-xl font-bold">대표 프로젝트</h2>
+          <div id="category-filters" class="flex flex-wrap gap-2"></div>
+        </div>
+        <div id="project-grid" class="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3"></div>
+      </section>
+      <section class="border-t border-slate-200 pt-8 space-y-4">
+        <h2 class="text-xl font-bold">AskFolio AI 어시스턴트</h2>
+        <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4 space-y-4">
+          <div id="chat-messages" class="max-h-80 space-y-3 overflow-y-auto pr-1 text-sm"></div>
+          <div id="quick-prompts" class="flex flex-wrap gap-1.5"></div>
+          <form onsubmit="handleChatSubmit(event)" class="flex gap-2">
+            <input id="chat-input" type="text" maxlength="500" placeholder="프로젝트, 경력, 기술 스택에 대해 질문하세요..." class="h-11 flex-1 rounded-xl border border-slate-300 bg-white px-3.5 text-base focus:border-indigo-500 focus:outline-none" />
+            <button id="chat-send-btn" type="submit" class="h-11 rounded-xl bg-indigo-600 px-5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-40">전송</button>
+          </form>
+        </div>
+      </section>
+      <section class="border-t border-slate-200 pt-8">
+        <div class="max-w-xl space-y-4">
+          <h2 class="text-xl font-bold">문의하기 (Contact)</h2>
+          <form onsubmit="handleContactSubmit(event)" class="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-5">
+            <input id="c-name" required placeholder="이름 *" class="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base" />
+            <input id="c-email" required type="email" placeholder="이메일 *" class="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base" />
+            <input id="c-company" placeholder="소속 / 회사명 (선택)" class="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base" />
+            <textarea id="c-message" required rows="3" placeholder="문의 내용을 입력해 주세요 *" class="w-full rounded-xl border border-slate-300 bg-white p-3 text-base"></textarea>
+            <p id="contact-feedback" class="hidden text-xs font-medium"></p>
+            <button type="submit" class="h-11 w-full rounded-xl bg-indigo-600 text-sm font-semibold text-white hover:bg-indigo-700">문의 보내기</button>
+          </form>
+        </div>
+      </section>
+    </div>
+  </main>
+  <script>
+    var connectionState = 'disconnected';
+    var loadedProjects = [];
+    var chatHistory = [];
+    var QUICK_PROMPTS = ['대표 AI 프로젝트를 요약해줘', '가장 어려웠던 트러블슈팅 경험은?', '협업 스타일과 강점은?'];
+    function setConnectionUI(state, detailText) {
+      connectionState = state;
+      var badge = document.getElementById('conn-badge');
+      var dot = document.getElementById('conn-dot');
+      var text = document.getElementById('conn-text');
+      var btnConnect = document.getElementById('btn-connect');
+      var btnDisconnect = document.getElementById('btn-disconnect');
+      if (state === 'connected') {
+        badge.className = 'inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700';
+        dot.className = 'h-2 w-2 rounded-full bg-emerald-500';
+        text.textContent = detailText || '서버 연결됨';
+        btnConnect.disabled = true;
+        btnDisconnect.disabled = false;
+      } else if (state === 'error') {
+        badge.className = 'inline-flex items-center gap-1.5 rounded-full bg-red-50 px-3 py-1 text-xs font-semibold text-red-700';
+        dot.className = 'h-2 w-2 rounded-full bg-red-500';
+        text.textContent = detailText || '연결 오류';
+        btnConnect.disabled = false;
+        btnDisconnect.disabled = true;
+      } else {
+        badge.className = 'inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600';
+        dot.className = 'h-2 w-2 rounded-full bg-slate-400';
+        text.textContent = detailText || '연결 끊김';
+        btnConnect.disabled = false;
+        btnDisconnect.disabled = true;
+      }
+    }
+    function clearPortfolioView(message) {
+      document.getElementById('portfolio-content').classList.add('hidden');
+      document.getElementById('empty-state').classList.remove('hidden');
+      document.getElementById('empty-message').textContent = message;
+      document.getElementById('exp-list').innerHTML = '';
+      document.getElementById('project-grid').innerHTML = '';
+      document.getElementById('chat-messages').innerHTML = '';
+      loadedProjects = [];
+      chatHistory = [];
+    }
+    function connectServer() {
+      setConnectionUI('disconnected', '연결 확인 중...');
+      if (typeof google === 'undefined' || !google.script) {
+        setConnectionUI('error', 'GAS 환경에서만 서버 연결 가능');
+        clearPortfolioView('Google Apps Script 웹앱 환경에서 실행해 주세요.');
+        return;
+      }
+      google.script.run.withSuccessHandler(function(res) {
+        if (res && res.connected) { setConnectionUI('connected', '서버 연결됨'); loadPortfolioData(); }
+        else { setConnectionUI('error', '연결 실패'); clearPortfolioView((res && res.error) || 'Python 서버에 연결할 수 없습니다.'); }
+      }).withFailureHandler(function(err) {
+        setConnectionUI('error', '연결 오류'); clearPortfolioView('연결 확인 중 오류: ' + String(err));
+      }).checkServerHealth();
+    }
+    function disconnectServer() {
+      setConnectionUI('disconnected', '연결 끊김');
+      clearPortfolioView('서버 연결이 해제되었습니다. 다시 데이터를 보려면 [연결하기] 버튼을 누르세요.');
+    }
+    function loadPortfolioData() {
+      google.script.run.withSuccessHandler(function(res) {
+        if (!res || !res.ok || !res.data || !res.data.data) { clearPortfolioView('포트폴리오 데이터를 불러오지 못했습니다.'); return; }
+        renderPortfolio(res.data.data);
+      }).withFailureHandler(function(err) { clearPortfolioView('데이터 조회 오류: ' + String(err)); }).fetchPortfolio();
+    }
+    function renderPortfolio(data) {
+      document.getElementById('empty-state').classList.add('hidden');
+      document.getElementById('portfolio-content').classList.remove('hidden');
+      var p = data.profile || {};
+      document.getElementById('profile-name').textContent = (p.name || '') + (p.english_name ? ' ' + p.english_name : '');
+      document.getElementById('profile-headline').textContent = p.headline || '';
+      document.getElementById('profile-bio').textContent = p.bio || '';
+      var skillsEl = document.getElementById('profile-skills'); skillsEl.innerHTML = '';
+      (p.skills || []).forEach(function(s) { var span = document.createElement('span'); span.className = 'rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 font-mono text-xs text-slate-700'; span.textContent = s; skillsEl.appendChild(span); });
+      var expEl = document.getElementById('exp-list'); expEl.innerHTML = '';
+      (data.experiences || []).forEach(function(e) {
+        var card = document.createElement('div'); card.className = 'rounded-xl border border-slate-200 bg-slate-50 p-5';
+        card.innerHTML = '<div class="flex flex-wrap justify-between gap-2"><div><h3 class="font-semibold">' + e.company + '</h3><p class="text-xs font-medium text-indigo-600">' + e.role + '</p></div><span class="font-mono text-xs text-slate-500">' + e.period + '</span></div><ul class="mt-3 list-disc space-y-1 pl-5 text-sm text-slate-700">' + (e.highlights || []).map(function(h) { return '<li>' + h + '</li>'; }).join('') + '</ul>';
+        expEl.appendChild(card);
+      });
+      loadedProjects = data.projects || [];
+      renderCategoryFilters(); renderProjects('All'); renderQuickPrompts();
+    }
+    function renderCategoryFilters() {
+      var cats = ['All'];
+      loadedProjects.forEach(function(pr) { if (pr.category && cats.indexOf(pr.category) === -1) cats.push(pr.category); });
+      var box = document.getElementById('category-filters'); box.innerHTML = '';
+      cats.forEach(function(cat) {
+        var btn = document.createElement('button'); btn.type = 'button';
+        btn.className = 'rounded-full border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-xs font-semibold hover:bg-slate-900 hover:text-white';
+        btn.textContent = cat; btn.onclick = function() { renderProjects(cat); }; box.appendChild(btn);
+      });
+    }
+    function renderProjects(category) {
+      var grid = document.getElementById('project-grid'); grid.innerHTML = '';
+      loadedProjects.filter(function(pr) { return category === 'All' || pr.category === category; }).forEach(function(pr) {
+        var card = document.createElement('article'); card.className = 'rounded-2xl border border-slate-200 bg-white p-5 space-y-3 shadow-xs';
+        card.innerHTML = '<div class="flex items-center justify-between text-xs"><span class="rounded-full bg-indigo-50 px-2.5 py-0.5 font-semibold text-indigo-700">' + pr.category + '</span><span class="font-mono text-slate-400">' + (pr.period || '') + '</span></div><h3 class="font-semibold text-slate-900">' + pr.title + '</h3><p class="text-sm text-slate-600">' + pr.summary + '</p><div class="flex flex-wrap gap-1">' + (pr.tech_stack || []).map(function(t) { return '<span class="rounded bg-slate-100 px-2 py-0.5 font-mono text-[11px]">' + t + '</span>'; }).join('') + '</div>';
+        grid.appendChild(card);
+      });
+    }
+    function renderQuickPrompts() {
+      var box = document.getElementById('quick-prompts'); box.innerHTML = '';
+      QUICK_PROMPTS.forEach(function(q) {
+        var btn = document.createElement('button'); btn.type = 'button';
+        btn.className = 'rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-100';
+        btn.textContent = q; btn.onclick = function() { sendChatMessage(q); }; box.appendChild(btn);
+      });
+    }
+    function appendChat(role, text, isOutOfScope) {
+      var box = document.getElementById('chat-messages');
+      var wrap = document.createElement('div'); wrap.className = role === 'user' ? 'flex justify-end' : 'flex justify-start';
+      var bubble = document.createElement('div');
+      bubble.className = role === 'user' ? 'max-w-[85%] rounded-2xl bg-indigo-600 px-4 py-2 text-white whitespace-pre-wrap' : (isOutOfScope ? 'max-w-[85%] rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2 text-amber-900 whitespace-pre-wrap' : 'max-w-[85%] rounded-2xl border border-slate-200 bg-white px-4 py-2 text-slate-800 whitespace-pre-wrap');
+      bubble.textContent = text; wrap.appendChild(bubble); box.appendChild(wrap); box.scrollTop = box.scrollHeight;
+    }
+    function handleChatSubmit(e) { e.preventDefault(); var input = document.getElementById('chat-input'); var val = input.value.trim(); if (!val) return; input.value = ''; sendChatMessage(val); }
+    function sendChatMessage(text) {
+      if (connectionState !== 'connected') return;
+      appendChat('user', text, false); chatHistory.push({ role: 'user', content: text });
+      document.getElementById('chat-send-btn').disabled = true;
+      google.script.run.withSuccessHandler(function(res) {
+        document.getElementById('chat-send-btn').disabled = false;
+        if (res && res.ok && res.data) { var reply = res.data.reply || '응답을 받지 못했습니다.'; appendChat('assistant', reply, Boolean(res.data.out_of_scope)); chatHistory.push({ role: 'assistant', content: reply }); }
+        else { appendChat('assistant', (res && res.error) || 'AI 응답 오류가 발생했습니다.', false); }
+      }).withFailureHandler(function(err) {
+        document.getElementById('chat-send-btn').disabled = false; appendChat('assistant', '호출 오류: ' + String(err), false);
+      }).askAiChat(text, chatHistory.slice(-8));
+    }
+    function handleContactSubmit(e) {
+      e.preventDefault(); var fb = document.getElementById('contact-feedback'); fb.classList.remove('hidden'); fb.textContent = '전송 중...';
+      google.script.run.withSuccessHandler(function(res) {
+        if (res && res.ok) { fb.className = 'text-xs font-medium text-emerald-700'; fb.textContent = '문의가 성공적으로 접수되었습니다.'; e.target.reset(); }
+        else { fb.className = 'text-xs font-medium text-red-600'; fb.textContent = (res && res.error) || '전송 실패'; }
+      }).withFailureHandler(function(err) { fb.className = 'text-xs font-medium text-red-600'; fb.textContent = '오류: ' + String(err); }).submitContact({
+        sender_name: document.getElementById('c-name').value.trim(), sender_email: document.getElementById('c-email').value.trim(),
+        company: document.getElementById('c-company').value.trim(), inquiry_type: '면접 제안', message: document.getElementById('c-message').value.trim()
+      });
+    }
+    window.addEventListener('load', connectServer);
+  </script>
+</body>
+</html>
